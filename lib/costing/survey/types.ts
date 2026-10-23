@@ -5,6 +5,7 @@ export type SurveyType = "AutoStore" | "Fmin" | "Exotec" | "Robotics" | "Level S
 export type SurveyorSupply = "In-house" | "Subcontracted";
 export type SurveyTravelMode = "Drive" | "Fly";
 export type SurveyAirportTransport = "N/A" | "Drive" | "Uber";
+export type SurveyTravelPattern = "legacy" | "stay_on_site" | "return_home" | "custom";
 export type SurveyEquipmentChargingBasis = "site_day" | "deployment";
 export type SurveyTestChargingBasis = "each" | "hour" | "day" | "m2" | "fixed";
 export type SurveyTestDelivery = "internal" | "subcontract";
@@ -25,6 +26,8 @@ export type SurveyEquipmentCatalogItem = {
 export type SurveyEquipmentSelection = {
   equipmentId: string;
   quantity: number;
+  /** Null follows the whole calculated site programme. */
+  siteDaysOverride?: number | null;
 };
 
 export type SurveyTestCatalogItem = {
@@ -43,6 +46,10 @@ export type SurveyTestCatalogItem = {
 export type SurveyTestSelection = {
   testId: string;
   quantity: number;
+  /** Operational equipment-use time for the selected test. */
+  equipmentDays?: number;
+  /** Extra whole or part days this test adds to the site programme. */
+  additionalSiteDays?: number;
   visitMode: SurveyTestVisitMode;
 };
 
@@ -97,6 +104,12 @@ export type SurveyInput = {
   hotelRequired: boolean;
   weekendDaysWorked: number;
   weekendDaysNotWorked: number;
+  /** Legacy projects retain their original one-round-trip calculation. */
+  travelPattern: SurveyTravelPattern;
+  siteDaysPerTrip: number;
+  roundTripsOverride: number | null;
+  hotelNightsPerPersonOverride: number | null;
+  subsistenceDaysPerPersonOverride: number | null;
   /** Retained so historical survey projects keep their original calculation. */
   numberOfProfs: number;
   selectedEquipment: SurveyEquipmentSelection[];
@@ -192,6 +205,15 @@ export type SurveyCalculationDetails = {
   surveyorTravelDays: number;
   projectManagerTravelDays: number;
   labourerTravelDays: number;
+  travelPattern: SurveyTravelPattern;
+  roundTrips: number;
+  travelDaysPerPerson: number;
+  calculatedHotelNightsPerPerson: number;
+  hotelNightsPerPerson: number;
+  hotelNightsPerPersonOverridden: boolean;
+  calculatedSubsistenceDaysPerPerson: number;
+  subsistenceDaysPerPerson: number;
+  subsistenceDaysPerPersonOverridden: boolean;
 };
 
 export type SurveyCalculationResult = ProjectCalculations & {

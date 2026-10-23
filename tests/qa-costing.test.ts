@@ -292,6 +292,8 @@ describe("separate QA costing module", () => {
       ...input.programme!,
       siteDays: 10,
       visits: 2,
+      travelPattern: "custom",
+      visitsOverride: 2,
       travelDaysEachWay: 1,
       hotelRequired: true,
       oneWayDistance: 150,
@@ -306,6 +308,15 @@ describe("separate QA costing module", () => {
     expect(result.siteDays).toBe(10);
     expect(result.qa.programme?.visits).toBe(2);
     expect(result.proposalLines.find((line) => line.item === "QA Programme - Internal Distance")?.quantity).toBe(1200);
+  });
+
+  it("uses four QA site days per return-home trip for new programmes", () => {
+    const input = createEmptyQaInput("EUR", "km");
+    input.programme = { ...input.programme!, siteDays: 10, travelDaysEachWay: 1, hotelRequired: true, oneWayDistance: 150 };
+    const defaults = calculateQaProgrammeDefaults(input)!;
+    expect(defaults.visits).toBe(3);
+    expect(defaults.totalTravelDays).toBe(6);
+    expect(defaults.chargeableDistance).toBe(900);
   });
 
   it("uses QA hotel and subsistence overrides only when they differ", () => {

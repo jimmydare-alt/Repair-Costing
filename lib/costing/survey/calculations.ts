@@ -31,6 +31,7 @@ export function surveyRatesInQuoteCurrency(savedRates: Partial<SurveyAdminRates>
 }
 
 function rawSurveyDays(input: SurveyInput, rates: SurveyAdminRates) {
+  const testDays = input.selectedTests.reduce((sum, selection) => sum + safe(selection.additionalSiteDays ?? 0), 0);
   return (isSurveyQuantityActive(input.surveyType, "autoStoreArea") ? safe(input.autoStoreArea) / output(rates.dailyOutputAutoStoreArea, defaultSurveyRates.dailyOutputAutoStoreArea) : 0)
     + (isSurveyQuantityActive(input.surveyType, "fminRuns") ? safe(input.fminRuns) / output(rates.dailyOutputFminRuns, defaultSurveyRates.dailyOutputFminRuns) : 0)
     + (isSurveyQuantityActive(input.surveyType, "exotecRuns") ? safe(input.exotecRuns) / output(rates.dailyOutputExotecRuns, defaultSurveyRates.dailyOutputExotecRuns) : 0)
@@ -38,7 +39,8 @@ function rawSurveyDays(input: SurveyInput, rates: SurveyAdminRates) {
     + (isSurveyQuantityActive(input.surveyType, "roboticsArea") ? safe(input.roboticsArea) / output(rates.dailyOutputRoboticsArea, defaultSurveyRates.dailyOutputRoboticsArea) : 0)
     + (isSurveyQuantityActive(input.surveyType, "levelSurveyArea") ? safe(input.levelSurveyArea) / output(rates.dailyOutputLevelSurveyArea, defaultSurveyRates.dailyOutputLevelSurveyArea) : 0)
     + (isSurveyQuantityActive(input.surveyType, "profRunsOnly") ? safe(input.profRunsOnly) / output(rates.dailyOutputProfRunsOnly, defaultSurveyRates.dailyOutputProfRunsOnly) : 0)
-    + safe(input.additionalDays);
+    + safe(input.additionalDays)
+    + testDays;
 }
 
 export function calculateSurveyDayRequirement(input: SurveyInput, rates?: Partial<SurveyAdminRates>) {
@@ -52,9 +54,9 @@ export function calculateSurveySiteDays(input: SurveyInput, rates?: Partial<Surv
   return requirement > 0 ? Math.ceil(requirement) : 0;
 }
 
-export function calculateSurveyDistance(input: SurveyInput) {
+export function calculateSurveyDistance(input: SurveyInput, roundTrips = 1) {
   const roundTripDistance = officeJourneyDistance(input.officeCount, input.primaryOfficeDistanceOneWay, input.secondaryOfficeDistanceOneWay);
-  return money(roundTripDistance * safe(input.numberOfCars));
+  return money(roundTripDistance * safe(input.numberOfCars) * safe(roundTrips));
 }
 
 function budgetLine(section: Section, item: string, rate: number, unit: string, quantity: number, plCategory: PLCategory, costKind: Line["costKind"] = "operating"): Line {
@@ -84,32 +86,52 @@ export function calculateSurveyProject(input: SurveyInput, savedRates?: Partial<
   const surveyorDays = subcontracted ? 0 : days * surveyors;
   const pmDays = pmRequired ? days : 0;
   const labourerDays = subcontracted ? 0 : days * labourers;
-  const travelDaysEach = input.travelMode === "Drive" ? Math.ceil(safe(input.driveTimeOneWayDays)) * 2 : 2;
-  const surveyorTravelDays = subcontracted ? 0 : travelDaysEach * surveyors;
-  const pmTravelDays = pmRequired ? travelDaysEach : 0;
-  const labourerTravelDays = subcontracted ? 0 : travelDaysEach * labourers;
-  const surveyorHotelNights = !subcontracted && input.hotelRequired ? (days + 1 + safe(input.weekendDaysNotWorked)) * surveyors : 0;
-  const pmHotelNights = pmRequired && input.hotelRequired ? days + 1 + safe(input.weekendDaysNotWorked) : 0;
-  const labourerHotelNights = !subcontracted && input.hotelRequired ? (days + 1 + safe(input.weekendDaysNotWorked)) * labourers : 0;
+  const travelPattern = input.travelPattern ?? "legacy";
+  const calculatedRoundTrips = days <= 0 ? 0 : travelPattern === "return_home"
+    ? Math.ceil(days / Math.max(1, safe(input.siteDaysPerTrip)))
+    : 1;
+  const roundTrips = days <= 0 ? 0 : travelPattern === "custom"
+    ? Math.max(1, Math.round(input.roundTripsOverride ?? calculatedRoundTrips))
+    : calculatedRoundTrips;
+  const travelDaysPerRoundTrip = input.travelMode === "Drive" ? Math.ceil(safe(input.driveTimeOneWayDays)) * 2 : 2;
+  const travelDaysPerPerson = travelDaysPerRoundTrip * roundTrips;
+  const surveyorTravelDays = subcontracted ? 0 : travelDaysPerPerson * surveyors;
+  const pmTravelDays = pmRequired ? travelDaysPerPerson : 0;
+  const labourerTravelDays = subcontracted ? 0 : travelDaysPerPerson * labourers;
+  const continuousStay = travelPattern === "legacy" || travelPattern === "stay_on_site";
+  const calculatedHotelNightsPerPerson = days <= 0 ? 0 : continuousStay
+    ? days + 1 + safe(input.weekendDaysNotWorked)
+    : days + roundTrips;
+  const hotelNightsPerPerson = input.hotelNightsPerPersonOverride == null
+    ? calculatedHotelNightsPerPerson
+    : safe(input.hotelNightsPerPersonOverride);
+  const calculatedSubsistenceDaysPerPerson = calculatedHotelNightsPerPerson;
+  const subsistenceDaysPerPerson = input.subsistenceDaysPerPersonOverride == null
+    ? calculatedSubsistenceDaysPerPerson
+    : safe(input.subsistenceDaysPerPersonOverride);
+  const surveyorHotelNights = !subcontracted && input.hotelRequired ? hotelNightsPerPerson * surveyors : 0;
+  const pmHotelNights = pmRequired && input.hotelRequired ? hotelNightsPerPerson : 0;
+  const labourerHotelNights = !subcontracted && input.hotelRequired ? hotelNightsPerPerson * labourers : 0;
   const hotelNights = Math.ceil(surveyorHotelNights + pmHotelNights + labourerHotelNights);
-  const surveyorSubsistenceDays = !subcontracted && input.hotelRequired ? surveyorHotelNights : 0;
-  const pmSubsistenceDays = pmRequired && input.hotelRequired ? pmHotelNights : 0;
-  const labourerSubsistenceDays = !subcontracted && input.hotelRequired ? labourerHotelNights : 0;
-  const distance = travelPackageRequired && input.travelMode === "Drive" ? calculateSurveyDistance(input) : 0;
+  const surveyorSubsistenceDays = !subcontracted && input.hotelRequired ? subsistenceDaysPerPerson * surveyors : 0;
+  const pmSubsistenceDays = pmRequired && input.hotelRequired ? subsistenceDaysPerPerson : 0;
+  const labourerSubsistenceDays = !subcontracted && input.hotelRequired ? subsistenceDaysPerPerson * labourers : 0;
+  const distance = travelPackageRequired && input.travelMode === "Drive" ? calculateSurveyDistance(input, roundTrips) : 0;
   const flights = travelPackageRequired && input.travelMode === "Fly"
-    ? (subcontracted ? 0 : surveyors + labourers) + (pmRequired ? 1 : 0) + safe(input.additionalFlights)
+    ? ((subcontracted ? 0 : surveyors + labourers) + (pmRequired ? 1 : 0)) * roundTrips + safe(input.additionalFlights)
     : 0;
-  const airportDays = travelPackageRequired && input.travelMode === "Fly" && input.airportTransport === "Drive" ? days + safe(input.weekendDaysNotWorked) + 2 : 0;
-  const airportReturns = travelPackageRequired && input.travelMode === "Fly" && input.airportTransport === "Uber" ? 1 : 0;
+  const airportDays = travelPackageRequired && input.travelMode === "Fly" && input.airportTransport === "Drive" ? days + (continuousStay ? safe(input.weekendDaysNotWorked) : 0) + 2 * roundTrips : 0;
+  const airportReturns = travelPackageRequired && input.travelMode === "Fly" && input.airportTransport === "Uber" ? roundTrips : 0;
   const carProductiveDays = travelPackageRequired && input.travelMode === "Drive" ? days * safe(input.numberOfCars) : 0;
-  const carMobilisationDays = travelPackageRequired && input.travelMode === "Drive" && input.hotelRequired ? (travelDaysEach + safe(input.weekendDaysNotWorked)) * safe(input.numberOfCars) : 0;
+  const carMobilisationDays = travelPackageRequired && input.travelMode === "Drive" && input.hotelRequired ? (travelDaysPerPerson + (continuousStay ? safe(input.weekendDaysNotWorked) : 0)) * safe(input.numberOfCars) : 0;
   const rentalProductiveDays = travelPackageRequired && input.travelMode === "Fly" ? days * safe(input.numberOfCars) : 0;
-  const rentalMobilisationDays = travelPackageRequired && input.travelMode === "Fly" ? (safe(input.weekendDaysNotWorked) + 2) * safe(input.numberOfCars) : 0;
+  const rentalMobilisationDays = travelPackageRequired && input.travelMode === "Fly" ? ((continuousStay ? safe(input.weekendDaysNotWorked) : 0) + 2 * roundTrips) * safe(input.numberOfCars) : 0;
   const weekendSurveyorDays = subcontracted ? 0 : safe(input.weekendDaysWorked) * surveyors;
   const selectedEquipment = input.selectedEquipment
     .map((selection) => ({ selection, equipment: rates.equipmentCatalog.find((item) => item.id === selection.equipmentId) }))
     .filter((row): row is { selection: SurveyInput["selectedEquipment"][number]; equipment: SurveyAdminRates["equipmentCatalog"][number] } => Boolean(row.equipment));
   const selectedEquipmentQuantity = selectedEquipment.reduce((sum, row) => sum + safe(row.selection.quantity), 0);
+  const equipmentSiteDays = (selection: SurveyInput["selectedEquipment"][number]) => selection.siteDaysOverride == null ? days : safe(selection.siteDaysOverride);
   const selectedTests = input.selectedTests
     .map((selection) => ({ selection, test: rates.testCatalog.find((item) => item.id === selection.testId) }))
     .filter((row): row is { selection: SurveyInput["selectedTests"][number]; test: SurveyAdminRates["testCatalog"][number] } => Boolean(row.test));
@@ -117,10 +139,10 @@ export function calculateSurveyProject(input: SurveyInput, savedRates?: Partial<
   const shippingEquipmentQuantity = selectedEquipmentQuantity || legacyEquipmentQuantity;
   const shippingQty = input.equipmentShippingRequired || (travelPackageRequired && input.travelMode === "Fly") ? 2 * shippingEquipmentQuantity : 0;
   const legacyEquipmentDays = days * legacyEquipmentQuantity;
-  const equipmentBudgetPerDay = selectedEquipment.filter((row) => row.equipment.chargingBasis === "site_day").reduce((sum, row) => sum + row.equipment.budgetRate * safe(row.selection.quantity), 0)
-    + rates.equipmentRentalBudgetDayRate * legacyEquipmentQuantity;
-  const equipmentProposalPerDay = selectedEquipment.filter((row) => row.equipment.chargingBasis === "site_day").reduce((sum, row) => sum + row.equipment.budgetRate * (1 + row.equipment.markup) * safe(row.selection.quantity), 0)
-    + rates.equipmentRentalBudgetDayRate * (1 + rates.equipmentRentalMarkup) * legacyEquipmentQuantity;
+  const equipmentBudgetPerDay = (selectedEquipment.filter((row) => row.equipment.chargingBasis === "site_day").reduce((sum, row) => sum + row.equipment.budgetRate * safe(row.selection.quantity) * equipmentSiteDays(row.selection), 0)
+    + rates.equipmentRentalBudgetDayRate * legacyEquipmentQuantity * days) / Math.max(1, days);
+  const equipmentProposalPerDay = (selectedEquipment.filter((row) => row.equipment.chargingBasis === "site_day").reduce((sum, row) => sum + row.equipment.budgetRate * (1 + row.equipment.markup) * safe(row.selection.quantity) * equipmentSiteDays(row.selection), 0)
+    + rates.equipmentRentalBudgetDayRate * (1 + rates.equipmentRentalMarkup) * legacyEquipmentQuantity * days) / Math.max(1, days);
   const surveyorMarkup = input.potentialRemedials ? rates.surveyorRemedialsMarkup : rates.surveyorMarkup;
   const dayRateProject = input.pricingBasis === "day_rate";
   const subcontractQuantity = subcontracted ? (dayRateProject ? days : input.subcontractSurveyCost > 0 ? 1 : 0) : 0;
@@ -170,7 +192,7 @@ export function calculateSurveyProject(input: SurveyInput, savedRates?: Partial<
     proposalLine("Travel", "Company Car - Mobilisation", rates.companyCarBudgetDayRate, "day", carMobilisationDays, rates.companyCarMarkup, "Travel", undefined, "mobilisation"),
     proposalLine("Travel", "Car Rental", rates.carRentalBudgetDayRate, "day", rentalProductiveDays, rates.carRentalMarkup, "Travel"),
     proposalLine("Travel", "Car Rental - Mobilisation", rates.carRentalBudgetDayRate, "day", rentalMobilisationDays, rates.carRentalMarkup, "Travel", undefined, "mobilisation"),
-    ...selectedEquipment.map(({ selection, equipment }) => proposalLine("Equipment", equipment.name, equipment.budgetRate, equipment.chargingBasis === "site_day" ? "equipment day" : "deployment", safe(selection.quantity) * (equipment.chargingBasis === "site_day" ? days : 1), equipment.markup, "Equipment")),
+    ...selectedEquipment.map(({ selection, equipment }) => proposalLine("Equipment", equipment.name, equipment.budgetRate, equipment.chargingBasis === "site_day" ? "equipment day" : "deployment", safe(selection.quantity) * (equipment.chargingBasis === "site_day" ? equipmentSiteDays(selection) : 1), equipment.markup, "Equipment")),
     proposalLine("Equipment", "Equipment Rental", rates.equipmentRentalBudgetDayRate, "prof day", legacyEquipmentDays, rates.equipmentRentalMarkup, "Equipment"),
     proposalLine("Subsistence", "Surveyor Subsistence", rates.subsistenceBudgetDayRate, "day", surveyorSubsistenceDays, rates.subsistenceMarkup, "Hotel/Subsistence"),
     proposalLine("Subsistence", "Project Manager Subsistence", rates.subsistenceBudgetDayRate, "day", pmSubsistenceDays, rates.subsistenceMarkup, "Hotel/Subsistence"),
@@ -239,7 +261,31 @@ export function calculateSurveyProject(input: SurveyInput, savedRates?: Partial<
   const mobilisationRate = money(discountedLines.filter((item) => item.costKind === "mobilisation").reduce((sum, item) => sum + item.total, 0));
   const mobilisationBudget = money(budgetLines.filter((item) => item.costKind === "mobilisation").reduce((sum, item) => sum + item.total, 0));
   const standbyRate = money(standbyProposalRate);
-  const details = { surveyType: input.surveyType, calculatedDayRequirement, calculatedSiteDays, siteDaysOverridden: hasSiteDaysOverride && days !== calculatedSiteDays, totalDaysOnSite: days, hotelNights, chargeableDistance: distance, distanceUnit: input.distanceUnit, surveyorDays, projectManagerDays: pmDays, labourerDays, surveyorTravelDays, projectManagerTravelDays: pmTravelDays, labourerTravelDays };
+  const details = {
+    surveyType: input.surveyType,
+    calculatedDayRequirement,
+    calculatedSiteDays,
+    siteDaysOverridden: hasSiteDaysOverride && days !== calculatedSiteDays,
+    totalDaysOnSite: days,
+    hotelNights,
+    chargeableDistance: distance,
+    distanceUnit: input.distanceUnit,
+    surveyorDays,
+    projectManagerDays: pmDays,
+    labourerDays,
+    surveyorTravelDays,
+    projectManagerTravelDays: pmTravelDays,
+    labourerTravelDays,
+    travelPattern,
+    roundTrips,
+    travelDaysPerPerson,
+    calculatedHotelNightsPerPerson,
+    hotelNightsPerPerson,
+    hotelNightsPerPersonOverridden: input.hotelNightsPerPersonOverride !== null && hotelNightsPerPerson !== calculatedHotelNightsPerPerson,
+    calculatedSubsistenceDaysPerPerson,
+    subsistenceDaysPerPerson,
+    subsistenceDaysPerPersonOverridden: input.subsistenceDaysPerPersonOverride !== null && subsistenceDaysPerPerson !== calculatedSubsistenceDaysPerPerson
+  };
 
   const result: ProjectCalculations = {
     costingModule: "survey", projectReference: input.projectReference, client: input.client, location: input.location,

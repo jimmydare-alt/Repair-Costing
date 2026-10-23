@@ -65,7 +65,15 @@ function visitQuantities(visit: QaVisit): Partial<Record<QaRateKey, number>> {
 export function calculateQaProgrammeDefaults(input: QaInput) {
   const programme = input.programme;
   if (!programme) return null;
-  const visits = Math.max(1, Math.round(safe(programme.visits)));
+  const travelPattern = programme.travelPattern ?? "legacy";
+  const calculatedVisits = safe(programme.siteDays) <= 0 ? 0 : travelPattern === "return_home"
+    ? Math.ceil(safe(programme.siteDays) / Math.max(1, safe(programme.siteDaysPerTrip ?? 4)))
+    : 1;
+  const visits = travelPattern === "legacy"
+    ? Math.max(1, Math.round(safe(programme.visits)))
+    : travelPattern === "custom"
+      ? Math.max(1, Math.round(safe(programme.visitsOverride ?? programme.visits)))
+      : calculatedVisits;
   const totalTravelDays = money(safe(programme.travelDaysEachWay) * 2 * visits);
   const calculatedHotelNightsPerPerson = programme.hotelRequired
     ? money(safe(programme.siteDays) + visits + safe(programme.nonSupervisionDays) + safe(programme.standDownDays))

@@ -87,7 +87,9 @@ export function createEmptySurveyInput(currency: CurrencyCode = "EUR", distanceU
     productiveRateOverride: null, standbyRateOverride: null, rateOverrideReason: "",
     projectManagerRequired: false, surveyorsOnSite: 0, additionalDays: 0, siteDaysOverride: null,
     labourerRequired: false, numberOfLabourers: 0, hotelRequired: false, weekendDaysWorked: 0,
-    weekendDaysNotWorked: 0, numberOfProfs: 0, selectedEquipment: [], selectedTests: [], primaryOfficeDistanceOneWay: 0, secondaryOfficeDistanceOneWay: 0,
+    weekendDaysNotWorked: 0, travelPattern: "return_home", siteDaysPerTrip: 4, roundTripsOverride: null,
+    hotelNightsPerPersonOverride: null, subsistenceDaysPerPersonOverride: null,
+    numberOfProfs: 0, selectedEquipment: [], selectedTests: [], primaryOfficeDistanceOneWay: 0, secondaryOfficeDistanceOneWay: 0,
     driveTimeOneWayDays: 0, travelMode: "Drive", numberOfCars: 0, numberOfCarsOverridden: false, airportTransport: "N/A", surveyReport: false,
     errorPlan: false, potentialRemedials: false, equipmentShippingRequired: false, additionalFlights: 0,
     additionalItems: [], discountPercentage: 0, markupOverrideReason: ""
@@ -148,6 +150,10 @@ export function normaliseSurveyInput(saved: Partial<SurveyInput> | undefined, cu
   const numberOfCarsOverridden = Boolean(saved?.numberOfCarsOverridden);
   const savedCars = Math.max(0, Number(saved?.numberOfCars) || 0);
   const hasDriveDistance = (saved?.travelMode ?? empty.travelMode) === "Drive" && (Number(saved?.primaryOfficeDistanceOneWay) > 0 || Number(saved?.secondaryOfficeDistanceOneWay) > 0);
+  const savedTravelPattern = saved?.travelPattern;
+  const travelPattern = savedTravelPattern === "stay_on_site" || savedTravelPattern === "return_home" || savedTravelPattern === "custom" || savedTravelPattern === "legacy"
+    ? savedTravelPattern
+    : saved ? "legacy" : empty.travelPattern;
   return clearInactiveSurveyQuantities({
     ...empty,
     ...(saved ?? {}),
@@ -157,15 +163,26 @@ export function normaliseSurveyInput(saved: Partial<SurveyInput> | undefined, cu
     exchangeRateLockedAt: saved?.exchangeRateLockedAt ? String(saved.exchangeRateLockedAt) : undefined,
     distanceUnit: saved?.distanceUnit ?? distanceUnit,
     officeCount: inferredOfficeCount,
+    travelPattern,
+    siteDaysPerTrip: Math.max(1, Number(saved?.siteDaysPerTrip) || empty.siteDaysPerTrip),
+    roundTripsOverride: saved?.roundTripsOverride == null ? null : Math.max(1, Math.round(Number(saved.roundTripsOverride) || 0)),
+    hotelNightsPerPersonOverride: saved?.hotelNightsPerPersonOverride == null ? null : Math.max(0, Number(saved.hotelNightsPerPersonOverride) || 0),
+    subsistenceDaysPerPersonOverride: saved?.subsistenceDaysPerPersonOverride == null ? null : Math.max(0, Number(saved.subsistenceDaysPerPersonOverride) || 0),
     selectedEquipment: Array.isArray(saved?.selectedEquipment)
       ? saved.selectedEquipment
-        .map((item) => ({ equipmentId: String(item.equipmentId || ""), quantity: Math.max(0, Number(item.quantity) || 0) }))
+        .map((item) => ({
+          equipmentId: String(item.equipmentId || ""),
+          quantity: Math.max(0, Number(item.quantity) || 0),
+          siteDaysOverride: item.siteDaysOverride == null ? null : Math.max(0, Number(item.siteDaysOverride) || 0)
+        }))
         .filter((item) => item.equipmentId && item.quantity > 0)
       : [],
     selectedTests: Array.isArray(saved?.selectedTests)
       ? saved.selectedTests.map((item) => ({
         testId: String(item.testId || ""),
         quantity: Math.max(0, Number(item.quantity) || 0),
+        equipmentDays: Math.max(0, Number(item.equipmentDays) || 0),
+        additionalSiteDays: Math.max(0, Number(item.additionalSiteDays) || 0),
         visitMode: (item.visitMode === "qa_visit" || item.visitMode === "standalone_visit" ? item.visitMode : "survey_visit") as SurveyTestSelection["visitMode"]
       })).filter((item) => item.testId && item.quantity > 0)
       : [],

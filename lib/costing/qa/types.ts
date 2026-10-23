@@ -74,6 +74,10 @@ export type QaVisit = {
 export type QaProgramme = {
   siteDays: number;
   visits: number;
+  /** Legacy projects preserve their existing manually entered visit count. */
+  travelPattern?: "legacy" | "stay_on_site" | "return_home" | "custom";
+  siteDaysPerTrip?: number;
+  visitsOverride?: number | null;
   travelDaysEachWay: number;
   nonSupervisionDays: number;
   standDownDays: number;

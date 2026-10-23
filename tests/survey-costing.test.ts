@@ -162,6 +162,22 @@ describe("separate Survey costing module", () => {
     expect(scanner.total).toBe(750);
   });
 
+  it("uses the project duration for catalogue equipment until an equipment-day override is entered", () => {
+    const rates = normaliseSurveyRates({ ...defaultSurveyRates, equipmentCatalog: [{ id: "level-kit", name: "Level Survey Kit", purchaseCost: 10000, recoveryUnits: 200, budgetRate: 50, markup: 0.3, chargingBasis: "site_day", active: true, checklistNotes: "" }] });
+    const fullProgramme = calculateSurveyProject({ ...inHouseSurvey(), numberOfProfs: 0, selectedEquipment: [{ equipmentId: "level-kit", quantity: 2, siteDaysOverride: null }] }, rates);
+    const limitedUse = calculateSurveyProject({ ...inHouseSurvey(), numberOfProfs: 0, selectedEquipment: [{ equipmentId: "level-kit", quantity: 2, siteDaysOverride: 2 }] }, rates);
+    expect(fullProgramme.proposalLines.find((line) => line.item === "Level Survey Kit")?.quantity).toBe(14);
+    expect(limitedUse.proposalLines.find((line) => line.item === "Level Survey Kit")?.quantity).toBe(4);
+    expect(limitedUse.proposalLines.find((line) => line.item === "Level Survey Kit")?.total).toBe(260);
+  });
+
+  it("adds test programme time to the calculated survey days", () => {
+    const base = inHouseSurvey();
+    const withTest = { ...base, selectedTests: [{ testId: "abrasion-resistance", quantity: 1, equipmentDays: 2, additionalSiteDays: 1.25, visitMode: "survey_visit" as const }] };
+    expect(calculateSurveyDayRequirement(withTest, defaultSurveyRates)).toBe(calculateSurveyDayRequirement(base, defaultSurveyRates) + 1.25);
+    expect(calculateSurveyProject(withTest, defaultSurveyRates).siteDays).toBe(8);
+  });
+
   it("keeps catalogue equipment, reports and additional costs out of mobilisation", () => {
     const rates = normaliseSurveyRates({ ...defaultSurveyRates, equipmentCatalog: [{ id: "level-kit", name: "Level Survey Kit", purchaseCost: 10000, recoveryUnits: 200, budgetRate: 50, markup: 0.3, chargingBasis: "site_day", active: true, checklistNotes: "" }] });
     const input = {
@@ -247,7 +263,7 @@ describe("separate Survey costing module", () => {
   });
 
   it("adds Project Manager labour and logistics independently of a subcontract package", () => {
-    const input = { ...inHouseSurvey(), surveyorSupply: "Subcontracted" as const, subcontractSurveyCost: 5000, subcontractSurveyMarkup: 0.3, projectManagerRequired: true };
+    const input = { ...inHouseSurvey(), travelPattern: "stay_on_site" as const, surveyorSupply: "Subcontracted" as const, subcontractSurveyCost: 5000, subcontractSurveyMarkup: 0.3, projectManagerRequired: true };
     const result = calculateSurveyProject(input, defaultSurveyRates);
     expect(result.proposalLines.find((line) => line.item === "Project Manager")?.quantity).toBe(7);
     expect(result.proposalLines.find((line) => line.item === "Project Manager Travel")?.quantity).toBe(2);
@@ -267,11 +283,51 @@ describe("separate Survey costing module", () => {
   });
 
   it("snapshots and applies the company's office journey configuration", () => {
-    const oneOffice = { ...inHouseSurvey(), officeCount: 1 as const, primaryOfficeDistanceOneWay: 120, secondaryOfficeDistanceOneWay: 0 };
-    const twoOffices = { ...inHouseSurvey(), officeCount: 2 as const, primaryOfficeDistanceOneWay: 120, secondaryOfficeDistanceOneWay: 180 };
+    const oneOffice = { ...inHouseSurvey(), travelPattern: "stay_on_site" as const, officeCount: 1 as const, primaryOfficeDistanceOneWay: 120, secondaryOfficeDistanceOneWay: 0 };
+    const twoOffices = { ...inHouseSurvey(), travelPattern: "stay_on_site" as const, officeCount: 2 as const, primaryOfficeDistanceOneWay: 120, secondaryOfficeDistanceOneWay: 180 };
     expect(calculateSurveyProject(oneOffice, defaultSurveyRates).survey?.chargeableDistance).toBe(240);
     expect(calculateSurveyProject(twoOffices, defaultSurveyRates).survey?.chargeableDistance).toBe(300);
     expect(createSurveyProjectInput("EUR", "km", undefined, 2).survey?.officeCount).toBe(2);
+  });
+
+  it("defaults new surveys to four-day return-home blocks and prices every round trip", () => {
+    const input = { ...inHouseSurvey(), autoStoreArea: 8000, weekendDaysNotWorked: 2, travelPattern: "return_home" as const, siteDaysPerTrip: 4 };
+    const result = calculateSurveyProject(input, defaultSurveyRates);
+    expect(result.siteDays).toBe(8);
+    expect(result.survey).toMatchObject({ travelPattern: "return_home", roundTrips: 2, travelDaysPerPerson: 4, hotelNightsPerPerson: 10, subsistenceDaysPerPerson: 10 });
+    expect(result.proposalLines.find((line) => line.item === "Surveyor Travel")?.quantity).toBe(4);
+    expect(result.proposalLines.find((line) => line.item === "Kilometres")?.quantity).toBe(2600);
+    expect(result.proposalLines.find((line) => line.item === "Surveyor Hotel")?.quantity).toBe(10);
+    expect(result.proposalLines.find((line) => line.item === "Surveyor Subsistence")?.quantity).toBe(10);
+  });
+
+  it("keeps a team near site through non-working weekend days when selected", () => {
+    const input = { ...inHouseSurvey(), autoStoreArea: 8000, weekendDaysNotWorked: 2, travelPattern: "stay_on_site" as const };
+    const result = calculateSurveyProject(input, defaultSurveyRates);
+    expect(result.survey).toMatchObject({ travelPattern: "stay_on_site", roundTrips: 1, travelDaysPerPerson: 2, hotelNightsPerPerson: 11, subsistenceDaysPerPerson: 11 });
+    expect(result.proposalLines.find((line) => line.item === "Kilometres")?.quantity).toBe(1300);
+  });
+
+  it("uses manually entered round trips and highlights changed travel-stay quantities", () => {
+    const input = { ...inHouseSurvey(), autoStoreArea: 10000, travelPattern: "custom" as const, roundTripsOverride: 3, hotelNightsPerPersonOverride: 9, subsistenceDaysPerPersonOverride: 8 };
+    const result = calculateSurveyProject(input, defaultSurveyRates);
+    expect(result.siteDays).toBe(10);
+    expect(result.survey).toMatchObject({ roundTrips: 3, travelDaysPerPerson: 6, calculatedHotelNightsPerPerson: 13, hotelNightsPerPerson: 9, hotelNightsPerPersonOverridden: true, calculatedSubsistenceDaysPerPerson: 13, subsistenceDaysPerPerson: 8, subsistenceDaysPerPersonOverridden: true });
+    expect(result.proposalLines.find((line) => line.item === "Kilometres")?.quantity).toBe(3900);
+  });
+
+  it("preserves the original one-trip travel calculation for saved surveys without the new fields", () => {
+    const legacy = { ...inHouseSurvey() } as Partial<ReturnType<typeof createEmptySurveyInput>>;
+    delete legacy.travelPattern;
+    delete legacy.siteDaysPerTrip;
+    delete legacy.roundTripsOverride;
+    delete legacy.hotelNightsPerPersonOverride;
+    delete legacy.subsistenceDaysPerPersonOverride;
+    const restored = normaliseSurveyInput(legacy);
+    const result = calculateSurveyProject(restored, defaultSurveyRates);
+    expect(restored.travelPattern).toBe("legacy");
+    expect(result.survey).toMatchObject({ roundTrips: 1, travelDaysPerPerson: 2, hotelNightsPerPerson: 9 });
+    expect(result.proposalLines.find((line) => line.item === "Kilometres")?.quantity).toBe(1300);
   });
 
   it("keeps Survey and Remedial defaults separate", () => {
