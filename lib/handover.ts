@@ -80,6 +80,11 @@ export function buildHandoverSummary(project: ProjectRecord): HandoverSummary {
     project.inputs.survey.selectedTests?.forEach((selection) => {
       const test = tests.find((item) => item.id === selection.testId);
       if (!test || selection.quantity <= 0) return;
+      if (selection.pricingModel === "activity") {
+        const equipment = test.equipmentId ? catalog.find((item) => item.id === test.equipmentId) : undefined;
+        actions.push(`Confirm ${test.name}${equipment ? ` with ${equipment.name} for ${selection.equipmentDays ?? 0} equipment day${selection.equipmentDays === 1 ? "" : "s"}` : ""}${test.checklistNotes ? ` - ${test.checklistNotes}` : "."}`);
+        return;
+      }
       actions.push(`Confirm ${test.name} (${test.chargingBasis === "fixed" ? 1 : selection.quantity} ${test.chargingBasis === "fixed" ? "package" : test.chargingBasis})${test.checklistNotes ? ` - ${test.checklistNotes}` : "."}`);
     });
   }

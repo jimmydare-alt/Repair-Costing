@@ -224,8 +224,8 @@ describe("separate Survey costing module", () => {
 
   it("prices shared catalogue tests with their own delivery and P&L treatment", () => {
     const rates = normaliseSurveyRates({ ...defaultSurveyRates, testCatalog: [
-      { id: "abrasion", name: "Abrasion", description: "", budgetRate: 150, markup: 0.2, chargingBasis: "each", delivery: "internal", plCategory: "Labour", active: true, checklistNotes: "Take test kit" },
-      { id: "friction", name: "Friction", description: "", budgetRate: 400, markup: 0.25, chargingBasis: "fixed", delivery: "subcontract", plCategory: "Subcontract", active: true, checklistNotes: "" }
+      { id: "abrasion", name: "Abrasion", description: "", budgetRate: 150, markup: 0.2, chargingBasis: "each", delivery: "internal", plCategory: "Labour", active: true, checklistNotes: "Take test kit", equipmentId: null, reportBudgetRate: 0, reportMarkup: 0 },
+      { id: "friction", name: "Friction", description: "", budgetRate: 400, markup: 0.25, chargingBasis: "fixed", delivery: "subcontract", plCategory: "Subcontract", active: true, checklistNotes: "", equipmentId: null, reportBudgetRate: 0, reportMarkup: 0 }
     ] });
     const result = calculateSurveyProject({ ...inHouseSurvey(), selectedTests: [
       { testId: "abrasion", quantity: 3, visitMode: "survey_visit" },
@@ -235,6 +235,16 @@ describe("separate Survey costing module", () => {
     const friction = result.proposalLines.find((line) => line.item === "Test - Friction");
     expect(abrasion).toMatchObject({ quantity: 3, cost: 450, total: 540, plCategory: "Labour" });
     expect(friction).toMatchObject({ quantity: 1, cost: 400, total: 500, plCategory: "Subcontract" });
+  });
+
+  it("pools activity-test equipment by its longest required duration and prices reporting separately", () => {
+    const rates = normaliseSurveyRates({ ...defaultSurveyRates,
+      equipmentCatalog: [{ id: "test-kit", name: "Test Kit", purchaseCost: 0, recoveryUnits: 0, budgetRate: 100, markup: 0.2, chargingBasis: "site_day", active: true, checklistNotes: "" }],
+      testCatalog: [{ id: "abrasion", name: "Abrasion", description: "", budgetRate: 0, markup: 0, chargingBasis: "each", delivery: "internal", plCategory: "Labour", active: true, checklistNotes: "", equipmentId: "test-kit", reportBudgetRate: 200, reportMarkup: 0.25 }]
+    });
+    const result = calculateSurveyProject({ ...inHouseSurvey(), selectedEquipment: [{ equipmentId: "test-kit", quantity: 1, siteDaysOverride: 2 }], selectedTests: [{ testId: "abrasion", quantity: 1, pricingModel: "activity", equipmentDays: 5, additionalSiteDays: 1, visitMode: "survey_visit" }] }, rates);
+    expect(result.proposalLines.find((line) => line.item === "Test Kit")).toMatchObject({ quantity: 5, cost: 500, total: 600 });
+    expect(result.proposalLines.find((line) => line.item === "Test analysis & report - Abrasion")).toMatchObject({ quantity: 1, cost: 200, total: 250, plCategory: "Labour" });
   });
 
   it("replaces the complete surveyor package when subcontracted and applies markup", () => {

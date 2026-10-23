@@ -130,18 +130,36 @@ export function calculateSurveyProject(input: SurveyInput, savedRates?: Partial<
   const selectedEquipment = input.selectedEquipment
     .map((selection) => ({ selection, equipment: rates.equipmentCatalog.find((item) => item.id === selection.equipmentId) }))
     .filter((row): row is { selection: SurveyInput["selectedEquipment"][number]; equipment: SurveyAdminRates["equipmentCatalog"][number] } => Boolean(row.equipment));
-  const selectedEquipmentQuantity = selectedEquipment.reduce((sum, row) => sum + safe(row.selection.quantity), 0);
   const equipmentSiteDays = (selection: SurveyInput["selectedEquipment"][number]) => selection.siteDaysOverride == null ? days : safe(selection.siteDaysOverride);
   const selectedTests = input.selectedTests
     .map((selection) => ({ selection, test: rates.testCatalog.find((item) => item.id === selection.testId) }))
     .filter((row): row is { selection: SurveyInput["selectedTests"][number]; test: SurveyAdminRates["testCatalog"][number] } => Boolean(row.test));
+  const pooledEquipmentUsage = new Map<string, { quantity: number; days: number }>();
+  selectedEquipment.forEach(({ selection, equipment }) => {
+    pooledEquipmentUsage.set(equipment.id, {
+      quantity: safe(selection.quantity),
+      days: equipment.chargingBasis === "site_day" ? equipmentSiteDays(selection) : 1
+    });
+  });
+  selectedTests.filter(({ selection, test }) => selection.pricingModel === "activity" && test.equipmentId).forEach(({ selection, test }) => {
+    const equipmentId = test.equipmentId!;
+    const existing = pooledEquipmentUsage.get(equipmentId);
+    pooledEquipmentUsage.set(equipmentId, {
+      quantity: Math.max(1, existing?.quantity ?? 0),
+      days: Math.max(safe(selection.equipmentDays ?? 0), existing?.days ?? 0)
+    });
+  });
+  const pooledEquipment = [...pooledEquipmentUsage.entries()]
+    .map(([equipmentId, usage]) => ({ equipment: rates.equipmentCatalog.find((item) => item.id === equipmentId), usage }))
+    .filter((row): row is { equipment: SurveyAdminRates["equipmentCatalog"][number]; usage: { quantity: number; days: number } } => Boolean(row.equipment));
+  const selectedEquipmentQuantity = pooledEquipment.reduce((sum, row) => sum + safe(row.usage.quantity), 0);
   const legacyEquipmentQuantity = selectedEquipment.length ? 0 : safe(input.numberOfProfs);
   const shippingEquipmentQuantity = selectedEquipmentQuantity || legacyEquipmentQuantity;
   const shippingQty = input.equipmentShippingRequired || (travelPackageRequired && input.travelMode === "Fly") ? 2 * shippingEquipmentQuantity : 0;
   const legacyEquipmentDays = days * legacyEquipmentQuantity;
-  const equipmentBudgetPerDay = (selectedEquipment.filter((row) => row.equipment.chargingBasis === "site_day").reduce((sum, row) => sum + row.equipment.budgetRate * safe(row.selection.quantity) * equipmentSiteDays(row.selection), 0)
+  const equipmentBudgetPerDay = (pooledEquipment.filter((row) => row.equipment.chargingBasis === "site_day").reduce((sum, row) => sum + row.equipment.budgetRate * safe(row.usage.quantity) * safe(row.usage.days), 0)
     + rates.equipmentRentalBudgetDayRate * legacyEquipmentQuantity * days) / Math.max(1, days);
-  const equipmentProposalPerDay = (selectedEquipment.filter((row) => row.equipment.chargingBasis === "site_day").reduce((sum, row) => sum + row.equipment.budgetRate * (1 + row.equipment.markup) * safe(row.selection.quantity) * equipmentSiteDays(row.selection), 0)
+  const equipmentProposalPerDay = (pooledEquipment.filter((row) => row.equipment.chargingBasis === "site_day").reduce((sum, row) => sum + row.equipment.budgetRate * (1 + row.equipment.markup) * safe(row.usage.quantity) * safe(row.usage.days), 0)
     + rates.equipmentRentalBudgetDayRate * (1 + rates.equipmentRentalMarkup) * legacyEquipmentQuantity * days) / Math.max(1, days);
   const surveyorMarkup = input.potentialRemedials ? rates.surveyorRemedialsMarkup : rates.surveyorMarkup;
   const dayRateProject = input.pricingBasis === "day_rate";
@@ -192,22 +210,24 @@ export function calculateSurveyProject(input: SurveyInput, savedRates?: Partial<
     proposalLine("Travel", "Company Car - Mobilisation", rates.companyCarBudgetDayRate, "day", carMobilisationDays, rates.companyCarMarkup, "Travel", undefined, "mobilisation"),
     proposalLine("Travel", "Car Rental", rates.carRentalBudgetDayRate, "day", rentalProductiveDays, rates.carRentalMarkup, "Travel"),
     proposalLine("Travel", "Car Rental - Mobilisation", rates.carRentalBudgetDayRate, "day", rentalMobilisationDays, rates.carRentalMarkup, "Travel", undefined, "mobilisation"),
-    ...selectedEquipment.map(({ selection, equipment }) => proposalLine("Equipment", equipment.name, equipment.budgetRate, equipment.chargingBasis === "site_day" ? "equipment day" : "deployment", safe(selection.quantity) * (equipment.chargingBasis === "site_day" ? equipmentSiteDays(selection) : 1), equipment.markup, "Equipment")),
+    ...pooledEquipment.map(({ usage, equipment }) => proposalLine("Equipment", equipment.name, equipment.budgetRate, equipment.chargingBasis === "site_day" ? "equipment day" : "deployment", safe(usage.quantity) * (equipment.chargingBasis === "site_day" ? safe(usage.days) : 1), equipment.markup, "Equipment")),
     proposalLine("Equipment", "Equipment Rental", rates.equipmentRentalBudgetDayRate, "prof day", legacyEquipmentDays, rates.equipmentRentalMarkup, "Equipment"),
     proposalLine("Subsistence", "Surveyor Subsistence", rates.subsistenceBudgetDayRate, "day", surveyorSubsistenceDays, rates.subsistenceMarkup, "Hotel/Subsistence"),
     proposalLine("Subsistence", "Project Manager Subsistence", rates.subsistenceBudgetDayRate, "day", pmSubsistenceDays, rates.subsistenceMarkup, "Hotel/Subsistence"),
     proposalLine("Subsistence", "Labourer Subsistence", rates.subsistenceBudgetDayRate, "day", labourerSubsistenceDays, rates.subsistenceMarkup, "Hotel/Subsistence"),
     proposalLine("Reports", "Engineering Report", rates.engineeringReportBudgetRate, "item", input.surveyReport ? 1 : 0, rates.engineeringReportMarkup, "Labour"),
     proposalLine("Reports", "Error Plan", rates.errorPlanBudgetRate, "item", input.errorPlan ? 1 : 0, rates.errorPlanMarkup, "Labour"),
-    ...selectedTests.map(({ selection, test }) => proposalLine(
-      test.delivery === "subcontract" ? "Subcontract" : "Reports",
-      `Test - ${test.name}`,
-      test.budgetRate,
-      test.chargingBasis === "fixed" ? "item" : test.chargingBasis,
-      test.chargingBasis === "fixed" ? 1 : safe(selection.quantity),
-      test.markup,
-      test.delivery === "subcontract" ? "Subcontract" : test.plCategory
-    )),
+    ...selectedTests.map(({ selection, test }) => selection.pricingModel === "activity"
+      ? proposalLine("Reports", `Test analysis & report - ${test.name}`, test.reportBudgetRate, "report", 1, test.reportMarkup, "Labour")
+      : proposalLine(
+        test.delivery === "subcontract" ? "Subcontract" : "Reports",
+        `Test - ${test.name}`,
+        test.budgetRate,
+        test.chargingBasis === "fixed" ? "item" : test.chargingBasis,
+        test.chargingBasis === "fixed" ? 1 : safe(selection.quantity),
+        test.markup,
+        test.delivery === "subcontract" ? "Subcontract" : test.plCategory
+      )),
     ...input.additionalItems.map((item) => proposalLine("Additional items", item.name, item.rate, item.unit, item.quantity, item.markup, item.plCategory)),
     ...standbyProposalLines
   ];

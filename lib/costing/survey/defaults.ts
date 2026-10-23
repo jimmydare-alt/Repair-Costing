@@ -70,9 +70,9 @@ export const defaultSurveyRates: SurveyAdminRates = {
     checklistNotes: "Confirm the profiler and associated survey accessories are dispatched."
   }],
   testCatalog: [
-    { id: "abrasion-resistance", name: "Abrasion Resistance", description: "Abrasion resistance testing and results.", budgetRate: 0, markup: 0.2, chargingBasis: "each", delivery: "internal", plCategory: "Labour", active: true, checklistNotes: "Confirm the abrasion test equipment and test locations." },
-    { id: "surface-roughness", name: "Surface Roughness", description: "Surface roughness testing and results.", budgetRate: 0, markup: 0.2, chargingBasis: "each", delivery: "internal", plCategory: "Labour", active: true, checklistNotes: "Confirm the roughness test equipment and test locations." },
-    { id: "friction-testing", name: "Friction Testing", description: "Floor friction testing and results.", budgetRate: 0, markup: 0.2, chargingBasis: "each", delivery: "internal", plCategory: "Labour", active: true, checklistNotes: "Confirm the friction test equipment and test locations." }
+    { id: "abrasion-resistance", name: "Abrasion Resistance", description: "Abrasion resistance testing and results.", budgetRate: 0, markup: 0.2, chargingBasis: "each", delivery: "internal", plCategory: "Labour", active: true, checklistNotes: "Confirm the abrasion test equipment and test locations.", equipmentId: null, reportBudgetRate: 0, reportMarkup: 0.2 },
+    { id: "surface-roughness", name: "Surface Roughness", description: "Surface roughness testing and results.", budgetRate: 0, markup: 0.2, chargingBasis: "each", delivery: "internal", plCategory: "Labour", active: true, checklistNotes: "Confirm the roughness test equipment and test locations.", equipmentId: null, reportBudgetRate: 0, reportMarkup: 0.2 },
+    { id: "friction-testing", name: "Friction Testing", description: "Floor friction testing and results.", budgetRate: 0, markup: 0.2, chargingBasis: "each", delivery: "internal", plCategory: "Labour", active: true, checklistNotes: "Confirm the friction test equipment and test locations.", equipmentId: null, reportBudgetRate: 0, reportMarkup: 0.2 }
   ]
 };
 
@@ -123,7 +123,10 @@ function normaliseTest(item: Partial<SurveyTestCatalogItem>, index: number): Sur
     delivery: item.delivery === "subcontract" ? "subcontract" : "internal",
     plCategory: item.plCategory || (item.delivery === "subcontract" ? "Subcontract" : "Labour"),
     active: item.active !== false,
-    checklistNotes: String(item.checklistNotes || "")
+    checklistNotes: String(item.checklistNotes || ""),
+    equipmentId: item.equipmentId ? String(item.equipmentId) : null,
+    reportBudgetRate: Math.max(0, Number(item.reportBudgetRate) || 0),
+    reportMarkup: Math.max(0, Number(item.reportMarkup) || 0)
   };
 }
 
@@ -181,6 +184,7 @@ export function normaliseSurveyInput(saved: Partial<SurveyInput> | undefined, cu
       ? saved.selectedTests.map((item) => ({
         testId: String(item.testId || ""),
         quantity: Math.max(0, Number(item.quantity) || 0),
+        pricingModel: (item.pricingModel === "activity" ? "activity" : "legacy") as SurveyTestSelection["pricingModel"],
         equipmentDays: Math.max(0, Number(item.equipmentDays) || 0),
         additionalSiteDays: Math.max(0, Number(item.additionalSiteDays) || 0),
         visitMode: (item.visitMode === "qa_visit" || item.visitMode === "standalone_visit" ? item.visitMode : "survey_visit") as SurveyTestSelection["visitMode"]

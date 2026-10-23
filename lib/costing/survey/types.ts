@@ -41,11 +41,19 @@ export type SurveyTestCatalogItem = {
   plCategory: PLCategory;
   active: boolean;
   checklistNotes: string;
+  /** Equipment is pooled with the main survey equipment and charged once. */
+  equipmentId: string | null;
+  /** A fixed analysis and reporting charge per selected test activity. */
+  reportBudgetRate: number;
+  reportMarkup: number;
 };
 
 export type SurveyTestSelection = {
   testId: string;
+  /** Retained solely to reproduce historical saved test pricing. */
   quantity: number;
+  /** New activities use time, kit hire and one report instead of a per-test price. */
+  pricingModel?: "legacy" | "activity";
   /** Operational equipment-use time for the selected test. */
   equipmentDays?: number;
   /** Extra whole or part days this test adds to the site programme. */
