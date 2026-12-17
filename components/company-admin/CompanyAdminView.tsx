@@ -341,7 +341,7 @@ export function CompanyAdminView() {
     }).select("id").single();
     if (error || !data) { setMessage(error?.message ?? "Company was not created."); return; }
     const { data: appModules } = await client.from("app_modules").select("id,module_key");
-    if (appModules?.length) await client.from("company_modules").insert(appModules.map((module) => ({ company_id: data.id, module_id: module.id, enabled: module.module_key !== "qa_costing" })));
+    if (appModules?.length) await client.from("company_modules").insert(appModules.map((module) => ({ company_id: data.id, module_id: module.id, enabled: !["qa_costing", "quotation_builder"].includes(module.module_key) })));
     await client.from("admin_rates").insert({ company_id: data.id, rates: {} });
     await client.from("repair_catalogs").insert({ company_id: data.id });
     setNewCompanyName("");

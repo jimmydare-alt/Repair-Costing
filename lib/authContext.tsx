@@ -244,6 +244,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     switchCompany: (companyId: string) => {
       if (!canSelectCompany(companies.map((company) => company.id), companyId)) return;
       const switchToken = ++companySwitchToken.current;
+      if (companyId !== activeCompanyId) setEnabledModules((previous) => previous.filter((key) => key !== "quotation_builder"));
       setActiveCompanyId(companyId);
       if (typeof document !== "undefined") document.cookie = `active_company_id=${companyId}; path=/; SameSite=Lax`;
       if (client && session?.user) void loadRoleForCompany(client, session.user.id, companyId, role).then(async (nextRole) => {

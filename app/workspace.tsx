@@ -26,6 +26,7 @@ import { NumericField } from "@/components/ui/NumericField";
 import { PricingSnapshotPanel } from "@/components/PricingSnapshotPanel";
 import { RepairPriceTable } from "@/components/RepairPriceTable";
 import { CommercialRateEditor } from "@/components/CommercialRateEditor";
+import { QuotationDraft } from "@/components/quotations/QuotationDraft";
 import { createEmptySurveyInput, normaliseSurveyRates } from "@/lib/costing/survey/defaults";
 import { calculateSurveyProject } from "@/lib/costing/survey/calculations";
 import { createSurveyProjectInput, syncSurveyProjectInput } from "@/lib/costing/survey/project";
@@ -2639,6 +2640,7 @@ function ProjectDetail({ project, projects, tab, setTab, actuals, setActuals, sa
       </div>
       <DetailTabs tab={tab} setTab={setTab} input={project.inputs} />
       {tab === "Summary" && <SavedProjectSummary project={project} projects={projects} savePackageSelection={savePackageSelection} saveLinkedSelection={saveLinkedSelection} />}
+      {tab === "Summary" && <QuotationDraft project={project} />}
       {tab === "Costing" && <SavedCosting project={project} />}
       {tab === "Commercial Review" && <SavedCommercialReview project={project} />}
       {tab === "PM Handover" && <ProjectHandover project={project} recordHandover={recordHandoverEvent} />}

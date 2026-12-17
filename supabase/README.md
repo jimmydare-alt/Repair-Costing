@@ -9,6 +9,11 @@ Run every SQL file in `supabase/migrations` in filename order. The current produ
 - 010: user access and password recovery
 - 011: office count and workbook-aligned USA rates
 - 012: secure draft/recycle support and company-scoped application error reporting
+- 016: quotation templates, work descriptions and project snapshots; enables Quotations for CoGri Group only
+
+## Quotations
+
+Apply migration 016 before opening the quotation builder. Company settings can enable other companies later. Company admins manage standard wording and images via **Quotation Templates**. The starter layouts intentionally leave company terms and project-specific tolerances for review. Existing issued documents do not change when a template or company logo is edited. Permanent project purge removes its quotation records; normal archiving hides them until restoration.
 
 Migration 012 changes legacy project deletion into a reversible archive, adds restore and super-admin-only purge transactions, and adds the administrator error-event feed.
 

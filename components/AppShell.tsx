@@ -32,6 +32,7 @@ export const shellNav: NavItem[] = [
   { view: "New Project", href: "/screeding", moduleKey: "remedial_costing", group: "Costing Builder", icon: <Calculator /> },
   { view: "New Project", href: "/repairs", moduleKey: "remedial_costing", group: "Costing Builder", icon: <Wrench /> },
   { view: "Admin Rates", href: "/admin-rates", moduleKey: "admin_rates", group: "Admin", icon: <Settings /> },
+  { view: "Admin Rates", href: "/quotation-templates", moduleKey: "quotation_builder", group: "Admin", icon: <Settings /> },
   { view: "Admin Rates", href: "/admin-rates/survey", moduleKey: "admin_rates", group: "Admin", icon: <Calculator /> },
   { view: "Admin Rates", href: "/admin-rates/qa", moduleKey: "admin_rates", group: "Admin", icon: <Shield /> },
   { view: "Admin Rates", href: "/admin-rates/repair-types", moduleKey: "repair_database", group: "Admin", icon: <Shield /> },
@@ -39,6 +40,7 @@ export const shellNav: NavItem[] = [
 ];
 
 function navLabel(item: NavItem) {
+  if (item.href === "/quotation-templates") return "Quotation Templates";
   if (item.href === "/survey/new-project") return "Survey Project";
   if (item.href === "/qa/new-project") return "QA Project";
   if (item.href === "/new-project") return "Project Setup";
@@ -61,6 +63,7 @@ export function ProductShell({ view, pathname, selectedContext, activeServices =
   const visible = shellNav.filter((item) => {
     if (item.moduleKey === "company_admin") return auth.enabledModules.includes("company_admin") && hasPermission(auth.role, "company.manage");
     if (!auth.enabledModules.includes(item.moduleKey)) return false;
+    if (item.moduleKey === "quotation_builder") return hasPermission(auth.role, "company.manage");
     if (item.href === "/admin-rates/survey" && !auth.enabledModules.includes("survey_costing")) return false;
     if (item.href === "/admin-rates/qa" && !auth.enabledModules.includes("qa_costing")) return false;
     if ((item.href.includes("repair-types") || item.href.includes("repair-materials")) && !auth.enabledModules.includes("remedial_costing")) return false;
