@@ -8,6 +8,7 @@ export type QuotationSection = {
   trigger?: QuotationTrigger;
   placement: "body" | "appendix" | "cover";
   packageId?: string;
+  layout?: "stacked" | "side-by-side" | "image-first";
 };
 
 export type QuotationAssembly = {

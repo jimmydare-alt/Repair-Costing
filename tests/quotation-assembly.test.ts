@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { assembleQuotationSections, type QuotationSection } from "../lib/quotations/assembly";
 import { quotationPriceSnapshot, quotationTriggers } from "../lib/quotations/project";
 import { emptyInput } from "../lib/rates";
+import { defaultCompanies } from "../lib/company";
+import { quotationDraft, starterTemplates } from "../lib/quotations/model";
 import type { ProjectRecord } from "../lib/types";
 
 describe("quotation section assembly", () => {
@@ -19,6 +21,29 @@ describe("quotation section assembly", () => {
 });
 
 describe("quotation project snapshot", () => {
+  it.each([undefined, null, {}, ""])("accepts a legacy saved survey with test data %j", (selectedTests) => {
+    const project = { inputs: { ...emptyInput, costingModule: "survey", survey: { surveyType: "AutoStore", ...(selectedTests === undefined ? {} : { selectedTests }) } } } as unknown as ProjectRecord;
+    expect(quotationTriggers(project)).toEqual([{ kind: "survey", key: "AutoStore" }]);
+  });
+
+  it("still includes valid tests without duplicating them", () => {
+    const project = { inputs: { ...emptyInput, costingModule: "survey", survey: { surveyType: "AutoStore", selectedTests: [null, {}, { testId: "abrasion" }, { testId: "abrasion" }] } } } as unknown as ProjectRecord;
+    expect(quotationTriggers(project)).toEqual([{ kind: "survey", key: "AutoStore" }, { kind: "test", key: "abrasion" }]);
+  });
+
+  it("creates an AutoStore letter from a saved revision without rewriting its price or inputs", () => {
+    const project = {
+      id: "legacy-survey",
+      inputs: { ...emptyInput, costingModule: "survey", projectReference: "LEGACY", revision: "A", survey: { surveyType: "AutoStore" } },
+      calculations: { proposalTotal: 3187.25 }
+    } as unknown as ProjectRecord;
+    const draft = quotationDraft(project, defaultCompanies[0], "", starterTemplates[0], []);
+    expect(draft.source.revision).toBe("A");
+    expect(draft.price.total).toBe(3187.25);
+    expect(draft.missing).toContainEqual({ kind: "survey", key: "AutoStore" });
+    expect(project.inputs.survey).not.toHaveProperty("selectedTests");
+  });
+
   it("includes offered repair packages even when they are not selected", () => {
     const project = { inputs: { ...emptyInput, pricingMode: "selectable", workPackages: [{ id: "one", service: "Repairs", selected: false, repairs: { repairLines: [{ repairTypeCode: "Type 3" }, { repairTypeCode: "Type 3" }] } }] } } as unknown as ProjectRecord;
     expect(quotationTriggers(project)).toEqual([{ kind: "service", key: "Repairs" }, { kind: "repair", key: "Type 3" }]);

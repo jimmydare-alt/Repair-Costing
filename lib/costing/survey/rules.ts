@@ -40,7 +40,7 @@ export const surveyFieldDetails: Record<SurveyQuantityKey, { label: string; unit
 };
 
 export function isSurveyQuantityActive(surveyType: SurveyType, key: SurveyQuantityKey) {
-  return surveyFields[surveyType].includes(key);
+  return surveyFields[surveyType]?.includes(key) ?? false;
 }
 
 export function clearInactiveSurveyQuantities(input: SurveyInput): SurveyInput {

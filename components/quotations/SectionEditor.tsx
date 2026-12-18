@@ -35,6 +35,7 @@ export function SectionEditor({ section, change, hidePlacement, options = [] }: 
       {options.length > 1 && <label className="grid gap-1 text-sm font-bold">Quote option<select className="input" value={section.packageId ?? ""} onChange={(event) => change({ ...section, packageId: event.target.value || undefined })}><option value="">All works</option>{options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>}
     </div>
     <QuoteField label="Description" value={section.body} multiline onChange={(body) => change({ ...section, body })} />
+    {section.images.length > 0 && <label className="grid gap-1 text-sm font-bold">Image layout<select className="input" value={section.layout ?? "stacked"} onChange={(event) => change({ ...section, layout: event.target.value as QuotationSection["layout"] })}><option value="stacked">Text, then full-width image</option><option value="side-by-side">Text beside image</option><option value="image-first">Full-width image, then text</option></select></label>}
     <div className="grid gap-3 sm:grid-cols-2">{section.images.map((image, index) => <div key={index} className="grid min-w-0 gap-2 rounded-lg border p-2">
       {/* Inline images are validated uploads, not remote requests. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
