@@ -16,6 +16,9 @@ const companies = [{ id: group, name: "CoGri Group", status: "active", default_c
 const inputs = { costingModule: "remedial", projectReference: "TEST-Q1", client: "Fixture Client", location: "Fixture Site", revision: "B", quoteCurrency: "GBP", includeRepairs: true, repairs: { enabled: true, repairLines: [{ repairTypeCode: "Type 3", lengthM: 10 }] }, pricingMode: "combined" };
 const calculations = { proposalTotal: 1250, budgetCost: 1000, budgetProfit: 250, budgetMarkup: 25, siteDays: 2, serviceSummary: "Repairs", phaseRows: [], proposalLines: [], budgetLines: [], repairMaterialCalcs: [], travelTotal: 0 };
 const project = { id: "fixture-project", company_id: group, status: "Costing Complete", inputs, calculations, created_at: "2026-01-01", revisions: [{ id: "rv-b", inputs, calculations }], accounts_status: "Not Required" };
+const surveyInputs = { ...inputs, costingModule: "survey", projectReference: "TEST-LEGACY-SURVEY", includeRepairs: false, survey: { surveyType: "AutoStore" } };
+const surveyCalculations = { ...calculations, serviceSummary: "AutoStore Survey", proposalTotal: 1495.5 };
+const surveyProject = { ...project, id: "fixture-legacy-survey", inputs: surveyInputs, calculations: surveyCalculations, revisions: [{ id: "rv-legacy", inputs: surveyInputs, calculations: surveyCalculations }] };
 const quotationRows = [];
 const templates = [];
 const library = [];
@@ -36,8 +39,8 @@ const server = createServer(async (req, res) => {
   switch (table) {
     case "profiles": return respond({ id: userId, status: "active", is_super_admin: true, default_company_id: group });
     case "companies": return respond(companies);
-    case "company_modules": return respond(["dashboard", "projects", "admin_rates", "remedial_costing", ...(eq("company_id") === group ? ["quotation_builder"] : [])].map((module_key) => ({ enabled: true, app_modules: { module_key } })));
-    case "projects": return respond(eq("company_id") === group ? [project] : []);
+    case "company_modules": return respond(["dashboard", "projects", "admin_rates", "remedial_costing", "survey_costing", ...(eq("company_id") === group ? ["quotation_builder"] : [])].map((module_key) => ({ enabled: true, app_modules: { module_key } })));
+    case "projects": return respond(eq("company_id") === group ? [project, surveyProject] : []);
     case "admin_rates": case "repair_catalogs": return respond(null);
     case "pl_actuals": case "rate_versions": return respond([]);
   }
@@ -54,7 +57,7 @@ const server = createServer(async (req, res) => {
       if (existing) Object.assign(existing, row); else records.unshift(row);
       return respond(single ? row : [row], req.method === "POST" ? 201 : 200);
     }
-    const matches = records.filter(({ id }) => !eq("id") || id === eq("id"));
+    const matches = records.filter(({ id, project_id }) => (!eq("id") || id === eq("id")) && (!eq("project_id") || project_id === eq("project_id")));
     return respond(single ? (matches[0] ?? null) : matches);
   }
   return respond([]);
@@ -163,6 +166,15 @@ try {
   const response = await context.request.get(`${origin}/api/quotations/export?id=${quotationRows[0].id}&company=${group}`);
   assert.equal(response.status(), 401);
   await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`${origin}/projects/fixture-legacy-survey`);
+  const legacy = page.getByRole("region", { name: "Project quotations" });
+  await legacy.getByRole("button", { name: "Create quotation" }).click();
+  await legacy.getByRole("button", { name: "Save draft" }).click();
+  await legacy.getByText("Quotation draft saved.", { exact: true }).waitFor();
+  assert.equal(quotationRows[0].content.source.revision, "B");
+  assert.equal(quotationRows[0].content.price.total, 1495.5);
+  assert.equal(Object.hasOwn(surveyInputs.survey, "selectedTests"), false);
+  console.log("PASS legacy AutoStore revision creates and saves a quotation at the saved price");
   await page.goto(`${origin}/quotation-templates`);
   await page.getByRole("heading", { name: "Quotation templates", exact: true }).waitFor();
   await page.locator("select.command-select").selectOption(other);

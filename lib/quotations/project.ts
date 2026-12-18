@@ -21,7 +21,11 @@ export function quotationTriggers(project: ProjectRecord): QuotationTrigger[] {
   }
   if (input.survey && (input.costingModule === "survey" || (input.costingModule === "qa" && input.qa?.surveyIncluded))) {
     triggers.push({ kind: "survey", key: input.survey.surveyType });
-    for (const test of input.survey.selectedTests) triggers.push({ kind: "test", key: test.testId });
+    // Historical costing revisions can predate the additional survey tests field.
+    const tests = Array.isArray(input.survey.selectedTests) ? input.survey.selectedTests : [];
+    for (const test of tests) {
+      if (typeof test?.testId === "string" && test.testId.trim()) triggers.push({ kind: "test", key: test.testId });
+    }
   }
   if (input.costingModule === "qa") {
     if (input.qa?.designReviewIncluded) addService("Design Review");
